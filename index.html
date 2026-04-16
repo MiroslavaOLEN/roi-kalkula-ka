@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ROI Automation Analyzer | Retro</title>
+    <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;700&display=swap" rel="stylesheet">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        :root {
+            --bg-dark: #020617;
+            --key-top: #1e293b;
+            --key-bottom: #0f172a;
+            --key-border: #334155;
+            --accent: #3b82f6;
+            --display-bg: #000000;
+        }
+
+        body {
+            background-color: var(--bg-dark);
+            color: #e2e8f0;
+            font-family: 'IBM Plex Mono', monospace;
+            letter-spacing: -0.02em;
+        }
+
+        .brick {
+            background: linear-gradient(145deg, #1e293b, #0f172a);
+            position: relative;
+            transition: all 0.05s ease-in-out;
+            border-radius: 8px;
+            cursor: pointer;
+            user-select: none;
+            border: 1px solid var(--key-border);
+            box-shadow: 0 8px 0 0 #020617, 0 8px 0 1px #1e293b, 0 15px 20px rgba(0,0,0,0.7);
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+            padding: 1.25rem 0.75rem; min-height: 120px;
+        }
+
+        .brick:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 10px 0 0 #020617, 0 10px 0 1px #1e293b, 0 18px 25px rgba(0,0,0,0.8);
+        }
+
+        .brick.active {
+            transform: translateY(8px);
+            box-shadow: 0 0 0 0 #020617, 0 0 0 0 #1e293b, inset 0 4px 12px rgba(0,0,0,0.8);
+            background: linear-gradient(145deg, #0f172a, #1e293b);
+            border-color: var(--accent);
+        }
+
+        .digital-display {
+            background: var(--display-bg);
+            border: 2px solid #1e293b;
+            box-shadow: inset 0 0 20px rgba(59, 130, 246, 0.1);
+            position: relative; overflow: hidden;
+        }
+
+        .digital-display::after {
+            content: ""; position: absolute; top: 0; left: 0; right: 0; bottom: 0;
+            background: linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.1) 50%), linear-gradient(90deg, rgba(255, 0, 0, 0.03), rgba(0, 255, 0, 0.01), rgba(0, 0, 255, 0.03));
+            background-size: 100% 4px, 3px 100%; pointer-events: none;
+        }
+
+        input[type="number"] {
+            background: transparent; border-bottom: 1px solid var(--accent);
+            outline: none; text-align: center; color: #3b82f6; font-weight: bold;
+        }
+
+        .custom-input {
+            background: rgba(0, 0, 0, 0.5); border: 1px solid #1e293b;
+            padding: 4px; font-size: 0.7rem; color: #64748b; width: 90%; text-transform: uppercase;
+        }
+
+        .glass-panel { background: rgba(2, 6, 23, 0.98); border-top: 1px solid #1e293b; }
+
+        @keyframes scanline { 0% { transform: translateY(-100%); } 100% { transform: translateY(100%); } }
+        .scanline { width: 100%; height: 10px; background: rgba(59, 130, 246, 0.05); position: absolute; animation: scanline 8s linear infinite; }
+    </style>
+</head>
+<body class="min-h-screen pb-64 px-4">
+
+    <div class="max-w-6xl mx-auto pt-10">
+        <header class="mb-10 text-center">
+            <h1 class="text-3xl font-bold mb-2 tracking-widest uppercase border-b-4 border-blue-900 inline-block pb-2">ROI_Automation_Calc.v2.0</h1>
+            <p class="text-slate-500 text-xs mt-4 uppercase">Stiskněte klávesy procesů k výpočtu návratnosti</p>
+        </header>
+
+        <div id="bricks-grid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-8 mb-16"></div>
+
+        <div class="flex flex-col items-center mb-10">
+            <div id="custom-brick" class="brick w-full max-w-xs group">
+                <div class="icon-container mb-3 text-slate-700 transition-colors"><i data-lucide="terminal" class="w-8 h-8"></i></div>
+                <span class="text-[9px] text-slate-500 mb-2 uppercase font-bold">Vlastní_proces</span>
+                <input type="text" id="custom-name" placeholder="NÁZEV" class="custom-input text-center mb-3">
+                <div class="flex items-center gap-2 text-[10px] text-slate-400 font-bold">
+                    <input type="number" id="custom-min" value="20" class="w-12"> MIN/DEN
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ROI INPUT PANEL -->
+    <div class="fixed bottom-0 left-0 w-full glass-panel p-4 z-50">
+        <div class="max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-4 gap-6 items-center">
+            
+            <!-- Vstupy pro výpočet -->
+            <div class="grid grid-cols-2 lg:grid-cols-1 gap-4">
+                <div class="flex flex-col">
+                    <span class="text-slate-600 text-[9px] uppercase font-bold tracking-widest">Mzda / hod</span>
+                    <div class="flex items-center gap-2">
+                        <input type="number" id="hourly-rate" value="500" class="text-xl font-bold w-20">
+                        <span class="text-slate-500 text-[10px]">CZK</span>
+                    </div>
+                </div>
+                <div class="flex flex-col">
+                    <span class="text-slate-600 text-[9px] uppercase font-bold tracking-widest">Investice (Jednorázově)</span>
+                    <div class="flex items-center gap-2">
+                        <input type="number" id="setup-cost" value="15000" class="text-xl font-bold w-28 text-orange-500 border-orange-900">
+                        <span class="text-slate-500 text-[10px]">CZK</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ROI DISPLEJ -->
+            <div id="main-display" class="digital-display lg:col-span-2 py-4 px-6 rounded-lg flex flex-col items-center justify-center min-h-[140px]">
+                <div class="scanline"></div>
+                <span class="text-blue-900 text-[10px] uppercase font-bold mb-1 tracking-[0.3em]">Analýza_Návratnosti</span>
+                
+                <div class="grid grid-cols-2 w-full gap-4 text-center">
+                    <div>
+                        <div class="text-[9px] text-slate-500 uppercase font-bold">ROI (1. rok)</div>
+                        <div id="roi-value" class="text-3xl font-bold text-white">0%</div>
+                    </div>
+                    <div>
+                        <div class="text-[9px] text-slate-500 uppercase font-bold">Návratnost</div>
+                        <div id="payback-value" class="text-3xl font-bold text-success text-emerald-500">0 m.</div>
+                    </div>
+                </div>
+                
+                <div class="mt-2 pt-2 border-t border-white/5 w-full text-center">
+                    <div class="text-[9px] text-slate-500 uppercase font-bold">Čistý zisk za 12 měsíců</div>
+                    <div id="net-profit" class="text-xl font-bold text-blue-400">0 CZK</div>
+                </div>
+            </div>
+
+            <!-- TIME LOSS -->
+            <div class="flex flex-col items-center lg:items-end gap-1">
+                <span class="text-slate-600 text-[9px] uppercase font-bold tracking-widest leading-none">Úspora kapacity</span>
+                <div class="text-2xl font-bold text-white"><span id="saved-hours-year">0</span> H/rok</div>
+                <div id="fte-saved" class="text-[9px] font-bold text-emerald-500 uppercase">0.0 % FTE</div>
+                <button id="btn-report" class="mt-4 bg-blue-900/30 hover:bg-blue-600 hover:text-white border border-blue-600 text-blue-500 py-2 px-4 rounded text-[9px] font-bold uppercase tracking-widest transition-all">
+                    Generovat_ROI_Report
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL -->
+    <div id="modal" class="fixed inset-0 bg-black/95 flex items-center justify-center z-[60] hidden backdrop-blur-md">
+        <div class="digital-display p-10 rounded-xl max-w-lg w-full mx-4 border border-blue-900 shadow-2xl">
+            <div class="scanline"></div>
+            <h2 class="text-xl font-bold mb-6 text-blue-500 uppercase tracking-widest text-center">Business_Case_Summary</h2>
+            
+            <div class="space-y-4 text-xs font-bold uppercase">
+                <div class="flex justify-between border-b border-slate-800 pb-2">
+                    <span class="text-slate-500">Roční hodnota ušetřeného času:</span>
+                    <span id="gross-savings" class="text-white">0 CZK</span>
+                </div>
+                <div class="flex justify-between border-b border-slate-800 pb-2">
+                    <span class="text-slate-500">Náklady na implementaci:</span>
+                    <span id="report-setup" class="text-orange-500">0 CZK</span>
+                </div>
+                <div class="flex justify-between border-b border-blue-900 pb-2 text-blue-400">
+                    <span>Čistý finanční přínos (Rok 1):</span>
+                    <span id="report-profit">0 CZK</span>
+                </div>
+                <div class="bg-blue-900/10 p-4 rounded mt-6 text-center italic text-blue-200 leading-relaxed">
+                    "Automatizací těchto procesů získáte zpět <span id="report-days">0</span> pracovních dnů ročně, které můžete věnovat přímé práci s klienty."
+                </div>
+            </div>
+
+            <button onclick="toggleModal()" class="w-full mt-8 border border-slate-700 hover:border-white text-slate-500 hover:text-white py-3 font-bold uppercase tracking-widest transition-all">Zavřít</button>
+        </div>
+    </div>
+
+    <script>
+        const tasks = [
+            { id: 1, name: "Skenování_Inboxu", icon: "search", mins: 20 },
+            { id: 2, name: "Třídění_Složek", icon: "folder-open", mins: 15 },
+            { id: 3, name: "Odpovědi_Na_FAQ", icon: "message-square", mins: 30 },
+            { id: 4, name: "Kopírování_Dat", icon: "copy", mins: 45 },
+            { id: 5, name: "Mazání_Spamu", icon: "trash-2", mins: 15 },
+            { id: 6, name: "Sociální_Sítě", icon: "instagram", mins: 30 },
+            { id: 7, name: "Newslettery", icon: "send", mins: 20 },
+            { id: 8, name: "Ověřování_Darů", icon: "user-check", mins: 20 },
+            { id: 9, name: "Tvorba_Reportů", icon: "table", mins: 30 },
+            { id: 10, name: "Schvalování_Faktur", icon: "credit-card", mins: 15 },
+            { id: 11, name: "Správa_Databáze", icon: "database", mins: 25 },
+            { id: 12, name: "Upomínky_A_Upozornění", icon: "bell", mins: 10 }
+        ];
+
+        let selectedIds = new Set(JSON.parse(localStorage.getItem('sys_tasks') || '[]'));
+        let hourlyRate = localStorage.getItem('sys_rate') || 500;
+        let setupCost = localStorage.getItem('sys_setup') || 15000;
+        let isCustomActive = JSON.parse(localStorage.getItem('sys_custom') || 'false');
+
+        function init() {
+            const grid = document.getElementById('bricks-grid');
+            tasks.forEach(task => {
+                const brick = document.createElement('div');
+                brick.className = `brick ${selectedIds.has(task.id) ? 'active' : ''}`;
+                brick.onclick = () => toggleTask(task.id);
+                brick.innerHTML = `
+                    <div class="icon-container mb-3 text-slate-700 transition-colors"><i data-lucide="${task.icon}" class="w-8 h-8"></i></div>
+                    <h3 class="label font-bold text-[10px] uppercase tracking-tighter text-center leading-none text-slate-500">${task.name}</h3>
+                    <div class="text-[9px] mt-4 font-bold text-blue-900">${task.mins}M/D</div>
+                `;
+                grid.appendChild(brick);
+            });
+
+            document.getElementById('hourly-rate').value = hourlyRate;
+            document.getElementById('setup-cost').value = setupCost;
+            if (isCustomActive) document.getElementById('custom-brick').classList.add('active');
+            
+            lucide.createIcons();
+            calculate();
+
+            document.getElementById('hourly-rate').oninput = (e) => {
+                hourlyRate = e.target.value;
+                localStorage.setItem('sys_rate', hourlyRate);
+                calculate();
+            };
+            document.getElementById('setup-cost').oninput = (e) => {
+                setupCost = e.target.value;
+                localStorage.setItem('sys_setup', setupCost);
+                calculate();
+            };
+            document.getElementById('custom-brick').onclick = (e) => {
+                if(e.target.tagName !== 'INPUT') {
+                    isCustomActive = !isCustomActive;
+                    document.getElementById('custom-brick').classList.toggle('active');
+                    localStorage.setItem('sys_custom', isCustomActive);
+                    calculate();
+                }
+            };
+            document.getElementById('custom-min').oninput = calculate;
+            document.getElementById('btn-report').onclick = toggleModal;
+        }
+
+        function toggleTask(id) {
+            if (selectedIds.has(id)) selectedIds.delete(id);
+            else selectedIds.add(id);
+            localStorage.setItem('sys_tasks', JSON.stringify([...selectedIds]));
+            updateUI();
+            calculate();
+        }
+
+        function updateUI() {
+            const bricks = document.querySelectorAll('#bricks-grid .brick');
+            bricks.forEach((brick, index) => {
+                if (selectedIds.has(tasks[index].id)) brick.classList.add('active');
+                else brick.classList.remove('active');
+            });
+        }
+
+        function calculate() {
+            let totalDailyMins = 0;
+            selectedIds.forEach(id => {
+                const task = tasks.find(t => t.id === id);
+                if (task) totalDailyMins += task.mins;
+            });
+            if (isCustomActive) totalDailyMins += parseFloat(document.getElementById('custom-min').value || 0);
+
+            // Výpočet úspor (80% efektivita automatizace)
+            const annualHours = Math.round(((totalDailyMins * 21 * 12) / 60));
+            const savedHours = Math.round(annualHours * 0.8);
+            const grossSavings = savedHours * hourlyRate;
+            
+            // ROI výpočet
+            const investment = parseFloat(setupCost) || 0;
+            const netProfit = grossSavings - investment;
+            const roi = investment > 0 ? (netProfit / investment) * 100 : 0;
+            const paybackMonths = grossSavings > 0 ? (investment / (grossSavings / 12)).toFixed(1) : 0;
+            const fte = ((totalDailyMins * 21) / 60 / 160) * 80; // 80% z FTE
+
+            // Update UI
+            document.getElementById('saved-hours-year').innerText = savedHours.toLocaleString();
+            document.getElementById('roi-value').innerText = Math.round(roi) + "%";
+            document.getElementById('payback-value').innerText = paybackMonths + " m.";
+            document.getElementById('net-profit').innerText = netProfit.toLocaleString() + " CZK";
+            document.getElementById('fte-saved').innerText = fte.toFixed(1) + " % FTE ÚSPORA";
+
+            // Report Modal
+            document.getElementById('gross-savings').innerText = grossSavings.toLocaleString() + " CZK";
+            document.getElementById('report-setup').innerText = investment.toLocaleString() + " CZK";
+            document.getElementById('report-profit').innerText = netProfit.toLocaleString() + " CZK";
+            document.getElementById('report-days').innerText = Math.round(savedHours / 8);
+        }
+
+        function toggleModal() {
+            document.getElementById('modal').classList.toggle('hidden');
+        }
+
+        window.onload = init;
+    </script>
+</body>
+</html>
